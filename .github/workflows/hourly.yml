@@ -1,0 +1,70 @@
+name: Hourly scan
+
+on:
+  schedule:
+    # :23, not :00 — GitHub drops many top-of-hour schedules under load
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Extra args for job.run, e.g. --dry-run --site poshmark"
+        required: false
+        default: ""
+
+concurrency:
+  group: hourly-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -q -r requirements.txt
+
+      # Keeps the per-site backoff file between runs, so a 403 really pauses that site for 6 hours.
+      - uses: actions/cache/restore@v4
+        with:
+          path: job/.state
+          key: snag-state-${{ github.run_id }}
+          restore-keys: snag-state-
+
+      - name: Scan
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          SNAG_RUNNER: github
+          DEPOP_ENABLED: ${{ vars.DEPOP_ENABLED }}
+          # Repo variable SCAN_SITES (e.g. "ebay") limits which sites Actions scans; empty = all.
+          SCAN_SITES: ${{ vars.SCAN_SITES }}
+          # Passed through the environment, not spliced into the script, so inputs can't inject shell.
+          EXTRA_ARGS: ${{ github.event.inputs.args }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          mkdir -p job/.state
+          SITE_ARGS=""
+          for s in $SCAN_SITES; do SITE_ARGS="$SITE_ARGS --site $s"; done
+          # GitHub's own cron and the backup dispatcher can both fire in one hour: the later one skips.
+          GAP=""
+          if [ "$EVENT" = "schedule" ]; then GAP="--min-gap 40"; fi
+          python -m job.run $SITE_ARGS $GAP $EXTRA_ARGS
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: job/.state
+          key: snag-state-${{ github.run_id }}

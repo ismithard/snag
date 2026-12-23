@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+node_modules/
+web/dist/
+.vercel/
+.DS_Store
+job/.state/
+*.log
+.supabase/
+
+# taste-skill sample images/fonts (111 MB): kept locally, not committed. Restore: re-clone github.com/Leonxlnx/taste-skill
+.claude/skills/design-taste-frontend/assets/

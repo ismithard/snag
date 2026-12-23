@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Snag gift card</title>
+<style>
+  @font-face { font-family: "Schibsted Grotesk"; font-weight: 400; src: url("../web/node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-400-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Schibsted Grotesk"; font-weight: 500; src: url("../web/node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-500-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Schibsted Grotesk"; font-weight: 700; src: url("../web/node_modules/@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-700-normal.woff2") format("woff2"); }
+  @font-face { font-family: "Anybody"; font-weight: 100 900; font-stretch: 50% 150%; src: url("../web/node_modules/@fontsource-variable/anybody/files/anybody-latin-wdth-normal.woff2") format("woff2"); }
+
+  @page { size: 5in 7in; margin: 0; }
+  :root { --ink: #1b2230; --paper: #f1f2ee; --rack: #e2e5de; --line: #c9cdc4; --muted: #5a6170; --kraft: #cda765; --kraft-ink: #4a3517; --sticker: #f0592b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { width: 5in; height: 7in; background: var(--paper); color: var(--ink); font-family: "Schibsted Grotesk", sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .card { position: relative; width: 100%; height: 100%; padding: 0.42in 0.42in 0.36in; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* the swing tag, hanging from the top edge on its string */
+  .tag { position: absolute; top: -0.2in; right: 0.34in; width: 1.55in; transform: rotate(8deg); transform-origin: 30% 0; }
+  .tag svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+  .kicker { font-size: 9.5pt; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin: 0.05in 0 0; }
+  h1 { font-family: "Anybody", sans-serif; font-stretch: 70%; font-weight: 800; font-size: 38pt; line-height: 0.92; letter-spacing: -0.01em;
+    margin: 0.1in 0 0; max-width: 2.6in; }
+  .lede { font-size: 11pt; line-height: 1.4; margin: 0.16in 0 0; max-width: 3.9in; }
+  .lede strong { font-weight: 700; }
+
+  .install { display: grid; grid-template-columns: 1.3in 1fr; gap: 0.22in; align-items: start; margin-top: 0.26in;
+    padding-top: 0.2in; border-top: 1.5px solid var(--ink); }
+  .qr { background: #fff; padding: 0.08in; border-radius: 6px; border: 1px solid var(--line); }
+  .qr svg { display: block; width: 100%; height: auto; }
+  .url { font-family: "Anybody", sans-serif; font-stretch: 80%; font-weight: 700; font-size: 8.5pt; margin-top: 0.06in; text-align: center; letter-spacing: 0.01em; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: 9.6pt; line-height: 1.35; }
+  li { counter-increment: step; display: grid; grid-template-columns: 0.24in 1fr; margin-bottom: 0.07in; }
+  li::before { content: counter(step); font-family: "Anybody", sans-serif; font-stretch: 70%; font-weight: 800; font-size: 12pt; line-height: 1.1; color: var(--sticker); }
+  li b { font-weight: 700; }
+
+  .legend { display: grid; grid-template-columns: 0.62in 1fr; gap: 0.14in; align-items: center; margin-top: 0.22in; font-size: 9.6pt; line-height: 1.35; }
+  .legend svg { display: block; width: 100%; height: auto; }
+  .legend p { margin: 0; }
+  .legend b { font-weight: 700; }
+  .login { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 0.2in; padding: 0.14in 0.16in 0.12in;
+    background: var(--rack); border-left: 3px solid var(--kraft); border-radius: 3px 8px 8px 3px; }
+  .login label { display: block; font-size: 7.5pt; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+  .login .blank { height: 0.3in; border-bottom: 1px solid var(--ink); }
+  .foot { display: flex; justify-content: space-between; align-items: baseline; margin-top: 0.14in; font-size: 8.5pt; color: var(--muted); }
+  .foot .from { color: var(--ink); }
+  .foot .from span { display: inline-block; width: 1.3in; border-bottom: 1px solid var(--ink); margin-left: 0.06in; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="tag" aria-hidden="true">
+    <svg viewBox="-6 -40 58 72">
+      <defs><mask id="hole"><rect x="-6" y="-40" width="58" height="72" fill="#fff"/><circle cx="9" cy="16" r="2.6" fill="#000"/></mask></defs>
+      <path d="M9 16 C 6 4, 4 -20, 2 -40" fill="none" stroke="#5a6170" stroke-width="0.9" stroke-linecap="round"/>
+      <path d="M11 2 H48 a2 2 0 0 1 2 2 V28 a2 2 0 0 1 -2 2 H11 L3 22.5 V9.5 Z" fill="#cda765" mask="url(#hole)"/>
+      <text x="31" y="21.5" text-anchor="middle" font-family="Anybody" font-stretch="70%" font-weight="800" font-size="14" fill="#4a3517">Snag</text>
+      <circle cx="45" cy="6.2" r="2.6" fill="#f0592b"/>
+    </svg>
+  </div>
+
+  <p class="kicker">Merry Christmas</p>
+  <h1>Your own deal finder</h1>
+  <p class="lede">Every hour, Snag checks <strong>eBay and Poshmark</strong> for the brands you flip, works out what each listing
+    would make you after fees and shipping, and <strong>buzzes your phone</strong> when one is worth buying.</p>
+
+  <div class="install">
+    <div>
+      <div class="qr"><!--QR--></div>
+      <div class="url">snag-tau.vercel.app</div>
+    </div>
+    <ol>
+      <li><span>Scan the code with your iPhone camera. It opens in <b>Safari</b>.</span></li>
+      <li><span>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</span></li>
+      <li><span>Open <b>Snag</b> from your Home Screen and sign in below.</span></li>
+      <li><span>In <b>Settings</b>, tap <b>Enable notifications</b> and allow them.</span></li>
+    </ol>
+  </div>
+
+  <div class="legend">
+    <svg viewBox="-6 -12 58 44" aria-hidden="true">
+      <defs><mask id="hole2"><rect x="-6" y="-12" width="58" height="44" fill="#fff"/><circle cx="9" cy="16" r="2.6" fill="#000"/></mask></defs>
+      <path d="M9 16 C 4 8, 0 0, -4 -10" fill="none" stroke="#5a6170" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M11 2 H48 a2 2 0 0 1 2 2 V28 a2 2 0 0 1 -2 2 H11 L3 22.5 V9.5 Z" fill="#f0592b" mask="url(#hole2)"/>
+      <text x="30.5" y="23.5" text-anchor="middle" font-family="Anybody" font-stretch="70%" font-weight="800" font-size="19" fill="#1f0c04">82</text>
+    </svg>
+    <p>Every deal wears a tag scored out of 100. <b>Orange means buy-worthy</b>, and that's when your phone buzzes. Tap a tag to see why.</p>
+  </div>
+
+  <div class="login">
+    <div><label>Email</label><div class="blank"></div></div>
+    <div><label>Password</label><div class="blank"></div></div>
+  </div>
+  <div class="foot">
+    <span>Swipe right to save a deal, left to skip it.</span>
+    <span class="from">From<span></span></span>
+  </div>
+</div>
+</body>
+</html>

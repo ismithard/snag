@@ -1,0 +1,54 @@
+{
+  "href": "https://api.ebay.com/buy/browse/v1/item_summary/search?q=carhartt&limit=4",
+  "total": 4,
+  "limit": 4,
+  "offset": 0,
+  "itemSummaries": [
+    {
+      "itemId": "v1|146000000001|0",
+      "title": "Vintage Carhart Detroit Jacket Brown Duck Blanket Lined Mens L",
+      "price": {"value": "38.00", "currency": "USD"},
+      "image": {"imageUrl": "https://i.ebayimg.com/images/g/aaa/s-l1600.jpg"},
+      "additionalImages": [{"imageUrl": "https://i.ebayimg.com/images/g/bbb/s-l1600.jpg"}],
+      "itemWebUrl": "https://www.ebay.com/itm/146000000001",
+      "seller": {"username": "thriftking", "feedbackPercentage": "96.1", "feedbackScore": 4},
+      "shippingOptions": [{"shippingCostType": "FIXED", "shippingCost": {"value": "9.95", "currency": "USD"}}],
+      "buyingOptions": ["FIXED_PRICE", "BEST_OFFER"],
+      "itemCreationDate": "2026-10-01T15:04:00.000Z",
+      "condition": "Pre-owned"
+    },
+    {
+      "itemId": "v1|146000000002|0",
+      "title": "Carhartt Detroit Jacket J97 Black Size Large",
+      "price": {"value": "55.00", "currency": "USD"},
+      "image": {"imageUrl": "https://i.ebayimg.com/images/g/ccc/s-l1600.jpg"},
+      "additionalImages": [
+        {"imageUrl": "https://i.ebayimg.com/1.jpg"}, {"imageUrl": "https://i.ebayimg.com/2.jpg"},
+        {"imageUrl": "https://i.ebayimg.com/3.jpg"}, {"imageUrl": "https://i.ebayimg.com/4.jpg"}
+      ],
+      "itemWebUrl": "https://www.ebay.com/itm/146000000002",
+      "seller": {"username": "bigstore", "feedbackPercentage": "99.8", "feedbackScore": 15022},
+      "shippingOptions": [{"shippingCostType": "CALCULATED"}],
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemCreationDate": "2026-12-16T22:10:00.000Z",
+      "condition": "Pre-owned"
+    },
+    {
+      "itemId": "v1|146000000003|0",
+      "title": "Carhartt Kids Hooded Jacket Size 4T",
+      "price": {"value": "12.00", "currency": "USD"},
+      "itemWebUrl": "https://www.ebay.com/itm/146000000003",
+      "seller": {"username": "mom", "feedbackPercentage": "100.0", "feedbackScore": 210},
+      "shippingOptions": [{"shippingCostType": "FIXED", "shippingCost": {"value": "0.00", "currency": "USD"}}],
+      "buyingOptions": ["FIXED_PRICE"],
+      "itemCreationDate": "2026-12-16T12:00:00.000Z"
+    },
+    {
+      "itemId": "v1|146000000004|0",
+      "title": "Carhartt Chore Coat GBP listing",
+      "price": {"value": "30.00", "currency": "GBP"},
+      "itemWebUrl": "https://www.ebay.com/itm/146000000004",
+      "buyingOptions": ["FIXED_PRICE"]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+name: Sold watch
+
+# Once a day: look again at comps and deals seen 10 and 30 days ago to learn which really sold (job/watch.py).
+# Separate from the hourly scan so it can't slow or break it, and it keeps no backoff state of its own:
+# a block here stops today's watch only.
+on:
+  schedule:
+    - cron: "41 9 * * *"
+  workflow_dispatch:
+    inputs:
+      args:
+        description: "Extra args for job.watch, e.g. --dry-run"
+        required: false
+        default: ""
+
+concurrency:
+  group: sold-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -q -r requirements.txt
+
+      - name: Watch
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          EBAY_CLIENT_ID: ${{ secrets.EBAY_CLIENT_ID }}
+          EBAY_CLIENT_SECRET: ${{ secrets.EBAY_CLIENT_SECRET }}
+          EXTRA_ARGS: ${{ github.event.inputs.args }}
+        run: python -m job.watch $EXTRA_ARGS
