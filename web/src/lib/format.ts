@@ -1,6 +1,6 @@
 import type { Category, FeedItem, Site } from "./types";
 
-export const SITE_NAME: Record<Site, string> = { ebay: "eBay", poshmark: "Poshmark", depop: "Depop" };
+export const SITE_NAME: Record<Site, string> = { ebay: "eBay", ebay_uk: "eBay UK", poshmark: "Poshmark", depop: "Depop" };
 export const CATEGORY_NAME: Record<Category, string> = {
   accessories: "Accessories & belts",
   tops: "Tops",
@@ -19,6 +19,11 @@ export function money(n: number | null | undefined, opts: { sign?: boolean; cent
   });
   const sign = n < 0 ? "−" : opts.sign ? "+" : "";
   return sign + "$" + s;
+}
+
+/** What the seller asks, in the currency they ask it in: "£45" on eBay UK, "$57" elsewhere. */
+export function askPrice(item: Pick<FeedItem, "price" | "orig_price">, opts: { cents?: boolean } = {}): string {
+  return item.orig_price == null ? money(item.price, opts) : money(item.orig_price, opts).replace("$", "£");
 }
 
 export function ago(iso: string | null | undefined, now = Date.now()): string {
@@ -110,6 +115,17 @@ export function soldQuery(title: string, brand?: string | null, maxWords = 7): s
     if (words.length >= maxWords) break;
   }
   return words.join(" ");
+}
+
+// A US "jumper" is a pinafore dress: UK titles go into US words for US searches and relisting (job/config.py UK_TO_US_WORDS).
+const UK_TO_US: Record<string, string> = { jumper: "sweater", jumpers: "sweaters", trousers: "pants", waistcoat: "vest", bodywarmer: "vest" };
+
+export function usTitle(item: Pick<FeedItem, "title" | "site">): string {
+  if (item.site !== "ebay_uk") return item.title;
+  return item.title.replace(/[A-Za-z]+/g, (w) => {
+    const us = UK_TO_US[w.toLowerCase()];
+    return !us ? w : w === w.toUpperCase() ? us.toUpperCase() : w[0] === w[0].toUpperCase() ? us[0].toUpperCase() + us.slice(1) : us;
+  });
 }
 
 /** Where a reseller checks what an item has actually sold for. Opened by hand, never fetched by the app. */

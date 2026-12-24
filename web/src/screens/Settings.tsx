@@ -256,7 +256,7 @@ export function Settings() {
 
       <h2 className="group-title">Scanning</h2>
       <div className="group">
-        {(["ebay", "poshmark", "depop"] as Site[]).map((site) => {
+        {((st.uk_buying ? ["ebay_uk", "ebay", "poshmark", "depop"] : ["ebay", "poshmark", "depop"]) as Site[]).map((site) => {
           const v = sites[site];
           const ok = v && v.ok > 0;
           const text =

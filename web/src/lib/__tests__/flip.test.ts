@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { costs, expectedProfit, soldProfit, suggestedOffer, withLiveProfit } from "../flip";
-import { compactSize, money, relistTitle, shortAgo, shortReason, soldLinks, soldQuery, thumb } from "../format";
+import { askPrice, compactSize, money, relistTitle, shortAgo, shortReason, soldLinks, soldQuery, thumb, usTitle } from "../format";
 import { rank } from "../api";
 import type { FeedItem, Settings } from "../types";
 
@@ -39,6 +39,26 @@ describe("flip maths", () => {
     expect(suggestedOffer(item({ site: "ebay", signals: ["open_to_offers"] }))?.offer).toBe(16);
     expect(suggestedOffer(item({ site: "ebay", signals: ["best_offer"] }))?.offer).toBe(16); // eBay Best Offer switch
     expect(suggestedOffer(item({ price: 8 }))).toBeNull();
+  });
+});
+
+describe("eBay UK", () => {
+  const uk = (over: Partial<FeedItem> = {}) => item({ site: "ebay_uk", price: 63.5, orig_price: 50, orig_currency: "GBP", shipping_cost: 3.81, comp_price: 200, ...over });
+  it("shows the pounds the seller asks, and works the profit out in dollars", () => {
+    expect(askPrice(uk())).toBe("£50");
+    expect(askPrice(item())).toBe("$20");
+    // 200 - 63.50 - 3.81 - 12 out (US) - 13%: the same sum as job/tests/test_ebay_uk.py
+    expect(withLiveProfit(uk(), settings).est_profit).toBe(94.69);
+  });
+  it("estimates UK postage in pounds when the listing doesn't say", () => {
+    expect(costs(uk({ shipping_cost: null }), settings)).toMatchObject({ buyShip: 8.89, sellShip: 12, buyShipEstimated: true });
+  });
+  it("puts UK words into US ones for sold searches and relisting", () => {
+    expect(usTitle(uk({ title: "Jaeger Wool Jumper" }))).toBe("Jaeger Wool Sweater");
+    expect(usTitle(item({ title: "Jaeger Wool Jumper" }))).toBe("Jaeger Wool Jumper");
+  });
+  it("suggests a round offer in pounds", () => {
+    expect(suggestedOffer(uk({ signals: ["best_offer"], est_profit: 94.69 }))).toEqual({ offer: 50.8, gbp: 40, profit: 107.39 });
   });
 });
 

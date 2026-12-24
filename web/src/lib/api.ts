@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import type { ActionKind, FeedItem, JobRun, SavedSearch, SearchStats, Settings } from "./types";
+import type { ActionKind, FeedItem, JobRun, SavedSearch, SearchStats, Settings, Site } from "./types";
 
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
@@ -19,6 +19,7 @@ function normalise(r: Record<string, unknown>): FeedItem {
     comp_low: num(r.comp_low),
     comp_high: num(r.comp_high),
     comp_factor: num(r.comp_factor),
+    orig_price: num(r.orig_price),
     image_urls: (r.image_urls as string[]) ?? [],
     signals: (r.signals as string[]) ?? [],
   };
@@ -26,13 +27,25 @@ function normalise(r: Record<string, unknown>): FeedItem {
 
 export type FeedSort = "best" | "newest" | "profit";
 
-export async function fetchFeed(sort: FeedSort): Promise<FeedItem[]> {
+/** The tabs of a UK buyer's Deals, in order. */
+export const UK_BUYER_SITES: { id: Site; label: string }[] = [
+  { id: "ebay_uk", label: "UK eBay" },
+  { id: "ebay", label: "US eBay" },
+  { id: "poshmark", label: "Poshmark" },
+];
+
+/** With `sites`, each site gets its own share of rows, so a busy one can't push the others out of the feed. */
+export async function fetchFeed(sort: FeedSort, sites?: Site[]): Promise<FeedItem[]> {
+  if (!sites) return fetchFeedRows(sort);
+  return (await Promise.all(sites.map((s) => fetchFeedRows(sort, s)))).flat();
+}
+
+async function fetchFeedRows(sort: FeedSort, site?: Site): Promise<FeedItem[]> {
   const since = new Date(Date.now() - 14 * 86400_000).toISOString();
   const col = sort === "best" ? "deal_score" : sort === "newest" ? "first_seen_at" : "est_profit";
-  const { data, error } = await supabase
-    .from("feed")
-    .select("*")
-    .is("action", null)
+  let q = supabase.from("feed").select("*").is("action", null);
+  if (site) q = q.eq("site", site);
+  const { data, error } = await q
     .or(`first_seen_at.gte.${since},price_dropped_at.gte.${since}`)
     .order(col, { ascending: false, nullsFirst: false })
     .limit(200);

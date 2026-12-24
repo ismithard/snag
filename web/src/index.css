@@ -440,3 +440,9 @@ span.flip-value { text-decoration: none; }
 .relist .flip-label { grid-column: 1 / -1; }
 .relist p { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 .relist .btn { min-width: 96px; }
+
+/* ---------- eBay UK: pounds first, dollars beside ---------- */
+.site-ebay_uk { --site-c: #1d7a8c; }
+.deal-usd { color: var(--muted); font-size: 13px; }
+.segmented button .num { font-size: 13px; }
+.detail-price > .deal-usd { font-size: 17px; }

@@ -2,7 +2,7 @@ import { ArrowClockwise, BellSimpleRinging, CaretDown, WarningCircle, X } from "
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DealRow, SkeletonRows } from "../components/DealRow";
 import { DealSheet, type ActionExtra } from "../components/DealSheet";
-import { clearAction, fetchFeed, fetchLastRun, fetchListing, setAction, type FeedSort } from "../lib/api";
+import { clearAction, fetchFeed, fetchLastRun, fetchListing, setAction, UK_BUYER_SITES, type FeedSort } from "../lib/api";
 import { useApp } from "../lib/app";
 import { ago, SITE_NAME } from "../lib/format";
 import { clearBadge, pushState } from "../lib/push";
@@ -19,6 +19,9 @@ const SORTS: { id: FeedSort; label: string }[] = [
 export function Feed() {
   const app = useApp();
   const [sort, setSort] = useState<FeedSort>("best");
+  // UK buyers get one tab per site; everyone else sees a single list.
+  const ukBuyer = Boolean(app.settings?.uk_buying);
+  const [tab, setTab] = useState<Site>(() => UK_BUYER_SITES.find((s) => s.id === localStorage.getItem("snag-feed-tab"))?.id ?? "ebay_uk");
   // Last feed shown, kept on the phone so opening the app paints deals instantly while it refreshes.
   const cacheKey = "snag-feed:" + app.userId + ":" + sort;
   const [items, setItems] = useState<FeedItem[] | null>(() => readCache(cacheKey));
@@ -39,7 +42,7 @@ export function Feed() {
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [feed, last] = await Promise.all([fetchFeed(sort), fetchLastRun()]);
+      const [feed, last] = await Promise.all([fetchFeed(sort, ukBuyer ? UK_BUYER_SITES.map((s) => s.id) : undefined), fetchLastRun()]);
       setItems(feed);
       writeCache(cacheKey, feed);
       setRun(last);
@@ -49,7 +52,7 @@ export function Feed() {
     } finally {
       setRefreshing(false);
     }
-  }, [sort, cacheKey]);
+  }, [sort, cacheKey, ukBuyer]);
 
   useEffect(() => {
     load();
@@ -111,18 +114,20 @@ export function Feed() {
   const failing = useMemo(() => {
     const sites = run?.summary?.sites ?? {};
     return (Object.entries(sites) as [Site, { ok: number; failed: number; error: string | null }][])
-      .filter(([s, v]) => s !== "depop" && v.failed > 0 && v.ok === 0)
+      .filter(([s, v]) => s !== "depop" && (s !== "ebay_uk" || ukBuyer) && v.failed > 0 && v.ok === 0)
       .map(([s]) => SITE_NAME[s]);
-  }, [run]);
+  }, [run, ukBuyer]);
   const activeSearches = app.searches.filter((s) => s.active).length;
   const staleHours = run?.finished_at ? Math.floor((Date.now() - new Date(run.finished_at).getTime()) / 3600_000) : 0;
 
   // Likely fakes are kept out of the list (they never alert either); say how many.
-  const visible = useMemo(() => {
+  const all = useMemo(() => {
     const live = (items ?? []).filter((i) => !i.signals.includes("ai_suspect")).map((i) => withLiveProfit(i, app.settings));
     return sort === "profit" ? live.sort((a, b) => (b.est_profit ?? -1e9) - (a.est_profit ?? -1e9)) : live;
   }, [items, app.settings, sort]);
-  const hiddenFakes = (items?.length ?? 0) - visible.length;
+  const inTab = useCallback((i: FeedItem) => !ukBuyer || i.site === tab, [ukBuyer, tab]);
+  const visible = useMemo(() => all.filter(inTab), [all, inTab]);
+  const hiddenFakes = (items ?? []).filter(inTab).length - visible.length;
   const chips = useMemo(() => {
     const m = new Map<string, { id: string; label: string; n: number }>();
     for (const i of visible) {
@@ -136,7 +141,7 @@ export function Feed() {
   // New to them: first seen, or cut in price, since they last looked.
   const isNew = (i: FeedItem) =>
     Math.max(new Date(i.first_seen_at).getTime(), i.price_dropped_at ? new Date(i.price_dropped_at).getTime() : 0) > lastSeen;
-  const newCount = visible.filter(isNew).length;
+  const newCount = all.filter(isNew).length;
   const scanned = Object.values(run?.summary?.sites ?? {}).reduce((n, v) => n + (v?.fetched ?? 0), 0);
 
   return (
@@ -206,6 +211,22 @@ export function Feed() {
         </div>
       )}
       {!error && items === null && <SkeletonRows />}
+      {ukBuyer && (
+        <div className="segmented" role="group" aria-label="Site">
+          {UK_BUYER_SITES.map((s) => (
+            <button
+              key={s.id}
+              aria-pressed={tab === s.id}
+              onClick={() => {
+                setTab(s.id);
+                localStorage.setItem("snag-feed-tab", s.id);
+              }}
+            >
+              {s.label} <span className="num">{all.filter((i) => i.site === s.id).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="chips" role="group" aria-label="Sort and filter deals">
         <label className="sort-pill">
           <span className="visually-hidden">Sort by</span>
@@ -235,11 +256,11 @@ export function Feed() {
 
       {!error && items !== null && visible.length === 0 && (
         <div className="empty">
-          <h2>No deals right now</h2>
+          <h2>{ukBuyer ? "No " + UK_BUYER_SITES.find((s) => s.id === tab)?.label + " deals right now" : "No deals right now"}</h2>
           <p>
             {scanned > 0
               ? "The last scan looked at " + scanned + " new listings across your " + activeSearches + " searches. None were cheap enough to flip yet."
-              : "Snag checks eBay and Poshmark every hour for your " + activeSearches + " active searches. Anything worth flipping shows up here."}
+              : "Snag checks " + (ukBuyer ? "eBay UK, eBay US" : "eBay") + " and Poshmark every hour for your " + activeSearches + " active searches. Anything worth flipping shows up here."}
           </p>
           <button className="btn" onClick={() => app.goTo("searches")}>
             Review searches
@@ -292,8 +313,9 @@ function readCache(key: string): FeedItem[] | null {
 }
 
 function writeCache(key: string, feed: FeedItem[]) {
+  const n: Partial<Record<Site, number>> = {}; // the top 40 of each site
   try {
-    localStorage.setItem(key, JSON.stringify(feed.slice(0, 40)));
+    localStorage.setItem(key, JSON.stringify(feed.filter((it) => (n[it.site] = (n[it.site] ?? 0) + 1) <= 40)));
   } catch {
     /* storage full or private mode: the cache is only a nicety */
   }

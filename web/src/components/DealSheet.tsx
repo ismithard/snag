@@ -1,7 +1,7 @@
 import { ArrowSquareOut, BookmarkSimple, Check, Copy, Export, HandCoins, Info, Sparkle, TrendDown, WarningOctagon, X } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { ago, money, relistTitle, signalText, SITE_NAME, soldLinks } from "../lib/format";
-import { costs, expectedProfit, soldProfit, suggestedOffer } from "../lib/flip";
+import { ago, askPrice, money, relistTitle, signalText, SITE_NAME, soldLinks, usTitle } from "../lib/format";
+import { costs, expectedProfit, soldProfit, suggestedOffer, usdPerUnit } from "../lib/flip";
 import type { ActionKind, FeedItem, Settings } from "../lib/types";
 import { NumberInput } from "./NumberInput";
 import { PhotoViewer } from "./PhotoViewer";
@@ -74,7 +74,8 @@ export function DealSheet({ item, settings, onClose, onAction, onFlip }: Props) 
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3 className="detail-title">{item.title}</h3>
           <p className="detail-price">
-            <span className="num">{money(item.price, { cents: item.price % 1 !== 0 })}</span>
+            <span className="num">{askPrice(item, { cents: (item.orig_price ?? item.price) % 1 !== 0 })}</span>
+            {item.orig_price != null && <span className="num deal-usd">≈ {money(item.price)}</span>}
             {item.prev_price !== null && item.prev_price > item.price && <s className="num deal-was">{money(item.prev_price)}</s>}
             {headProfit !== null && (
               <span className={"detail-profit " + (headProfit >= 0 ? "gain" : "loss")}>
@@ -148,7 +149,14 @@ export function DealSheet({ item, settings, onClose, onAction, onFlip }: Props) 
           <span className="num">{money(item.comp_price)}</span>
         </div>
         <div className="ledger-row">
-          <span>Price</span>
+          <span>
+            Price
+            {item.orig_price != null && (
+              <span className="ledger-note">
+                {askPrice(item, { cents: true })} at ${usdPerUnit(item).toFixed(2)} to the pound
+              </span>
+            )}
+          </span>
           <span className="num">−{money(item.price, { cents: true })}</span>
         </div>
         <div className="ledger-row">
@@ -178,7 +186,7 @@ export function DealSheet({ item, settings, onClose, onAction, onFlip }: Props) 
 
       <p className="sold-check">
         <span>Check what it really sells for</span>
-        {soldLinks(item.title, item.search_brand).map((l) => (
+        {soldLinks(usTitle(item), item.search_brand).map((l) => (
           <a key={l.site} href={l.url} target="_blank" rel="noopener noreferrer">
             {l.site} sold <ArrowSquareOut size={14} />
           </a>
@@ -189,7 +197,8 @@ export function DealSheet({ item, settings, onClose, onAction, onFlip }: Props) 
         <div className="offer">
           <HandCoins size={22} />
           <p>
-            Try offering <strong className="num">{money(offer.offer)}</strong>
+            Try offering <strong className="num">{offer.gbp != null ? "£" + offer.gbp : money(offer.offer)}</strong>
+            {offer.gbp != null && <> (≈ {money(offer.offer)})</>}
             {offer.profit !== null && (
               <>
                 {" "}
@@ -421,7 +430,7 @@ function FlipPanel({ item, settings, onFlip }: { item: FeedItem; settings: Setti
 
 /** A ready-made title for listing the flip, one tap to copy. */
 function RelistTitle({ item }: { item: FeedItem }) {
-  const title = relistTitle(item);
+  const title = relistTitle({ ...item, title: usTitle(item) });
   const [copied, setCopied] = useState(false);
   const copy = () =>
     navigator.clipboard
@@ -446,7 +455,7 @@ function RelistTitle({ item }: { item: FeedItem }) {
 const canShare = typeof navigator !== "undefined" && "share" in navigator;
 
 function share(item: FeedItem) {
-  const price = money(item.price);
+  const price = askPrice(item);
   navigator
     .share({ title: item.title, text: `${item.title}, ${price} on ${SITE_NAME[item.site]}`, url: item.url })
     .catch(() => undefined); // cancelled

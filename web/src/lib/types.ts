@@ -1,4 +1,4 @@
-export type Site = "ebay" | "poshmark" | "depop";
+export type Site = "ebay" | "ebay_uk" | "poshmark" | "depop";
 export type ActionKind = "saved" | "dismissed" | "bought";
 export type Category = "accessories" | "tops" | "bottoms" | "outerwear" | "shoes" | "other";
 
@@ -47,6 +47,9 @@ export interface FeedItem {
   comp_high?: number | null;
   /** The active->sold factor used: 0.85 until this search has sold data. */
   comp_factor?: number | null;
+  /** eBay UK: what the seller asks, in their own currency. price and shipping_cost are always USD. */
+  orig_price?: number | null;
+  orig_currency?: string | null;
 }
 
 export interface AiVerdict {
@@ -94,6 +97,8 @@ export interface Settings {
   alert_threshold: number;
   quiet_hours: { start: string; end: string } | null;
   timezone: string;
+  /** Buys in the UK: eBay UK is scanned too, and Deals gets a tab per site. */
+  uk_buying?: boolean;
 }
 
 export interface SiteRun {

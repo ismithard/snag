@@ -1,6 +1,6 @@
 import { BookmarkSimple, X } from "@phosphor-icons/react";
 import { memo, useRef, useState } from "react";
-import { compactSize, money, shortAgo, shortReason, SITE_NAME, thumb } from "../lib/format";
+import { askPrice, compactSize, money, shortAgo, shortReason, SITE_NAME, thumb } from "../lib/format";
 import type { FeedItem } from "../lib/types";
 import { Tag } from "./Tag";
 
@@ -128,7 +128,8 @@ export const DealRow = memo(function DealRow({ item, hotAt, onOpen, onSave, onDi
           item.title +
           (item.size ? ", size " + item.size : "") +
           ", " +
-          money(item.price) +
+          askPrice(item) +
+          (item.orig_price != null ? ", about " + money(item.price) : "") +
           (flip ? ", " + flip.label + " " + money(flip.value, { sign: true }) : ", estimated profit " + money(item.est_profit))
         }
       >
@@ -160,7 +161,8 @@ export const DealRow = memo(function DealRow({ item, hotAt, onOpen, onSave, onDi
             {item.prev_price !== null && item.prev_price > item.price && (
               <s className="num deal-was" aria-label={"was " + money(item.prev_price)}>{money(item.prev_price)}</s>
             )}
-            <span className="num deal-price">{money(item.price)}</span>
+            <span className="num deal-price">{askPrice(item)}</span>
+            {item.orig_price != null && <span className="num deal-usd">≈ {money(item.price)}</span>}
             <span className={"num deal-profit " + ((item.est_profit ?? 0) >= 0 ? "gain" : "loss")}>
               {money(item.est_profit, { sign: true })}
             </span>
