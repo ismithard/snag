@@ -11,6 +11,14 @@ def shipping_estimate(category: str, estimates: dict | None = None) -> float:
     return float(table.get(category, config.SHIPPING_DEFAULTS["tops"]))
 
 
+def buy_shipping_estimate(listing: Listing, category: str, estimates: dict | None = None) -> float:
+    """Shipping to the buyer when the listing doesn't say: UK postage for eBay UK, else the category estimate."""
+    if listing.site == "ebay_uk":
+        table = config.UK_SHIPPING_GBP
+        return round(table.get(category, table["tops"]) * listing.fx_rate, 2)
+    return shipping_estimate(category, estimates)
+
+
 def profit(comp: float, price: float, buy_ship: float, sell_ship: float, fee_pct: float) -> float:
     return round(comp - price - buy_ship - sell_ship - comp * fee_pct / 100.0, 2)
 
@@ -53,7 +61,7 @@ def score_listing(listing: Listing, search: Search, comp: float | None, settings
     fee = float(settings.get("fee_pct") or config.DEFAULT_FEE_PCT)
     est = settings.get("shipping_estimates") or {}
     ship_est = shipping_estimate(search.category, est)
-    buy_ship = listing.shipping_cost if listing.shipping_cost is not None else ship_est
+    buy_ship = listing.shipping_cost if listing.shipping_cost is not None else buy_shipping_estimate(listing, search.category, est)
     sell_ship = 0.0 if str(settings.get("resale_platform") or "ebay") in config.BUYER_PAYS_SHIPPING else ship_est
     sig_score, sig_hits = signals.compute(listing, search.brand)
     if comp is None:

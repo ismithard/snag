@@ -103,7 +103,8 @@ class SearchComp:
 
 
 def leaf_of(listing) -> str | None:
-    """The eBay leaf category id of an eBay listing (its first category), else None."""
+    """The eBay leaf category id of an eBay US listing (its first category), else None. Comps come from eBay US, so a
+    UK listing's category id is no use there."""
     if listing.site != "ebay":
         return None
     cats = (listing.raw or {}).get("categories") or []
@@ -134,7 +135,7 @@ def kind_of(category_name: str | None) -> str | None:
 
 
 def leaf_name_of(listing) -> str | None:
-    if listing.site != "ebay":
+    if listing.site not in ("ebay", "ebay_uk"):
         return None
     cats = (listing.raw or {}).get("categories") or []
     return cats[0].get("categoryName") if cats else None
@@ -184,6 +185,13 @@ def calibrated_factor(all_asks: list[float], sold_asks: list[float]) -> tuple[fl
     f = (n * raw + k * config.COMP_ACTIVE_TO_SOLD) / (n + k)
     lo_b, hi_b = config.CALIBRATION_BOUNDS
     return round(min(hi_b, max(lo_b, f)), 3), n
+
+
+def us_title(listing) -> str:
+    """The title in US sellers' words, for finding US comps: a UK "jumper" is a sweater there."""
+    if listing.site != "ebay_uk":
+        return listing.title
+    return re.sub(r"[A-Za-z]+", lambda m: config.UK_TO_US_WORDS.get(m[0].lower(), m[0]), listing.title)
 
 
 _NOISE = set("""

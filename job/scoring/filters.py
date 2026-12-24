@@ -134,6 +134,8 @@ def excluded(search: Search, listing: Listing) -> str | None:
     for pat in config.NON_APPAREL_PATTERNS:
         if re.search(pat, title):
             return "not clothing"
+    if packaging_only(title):
+        return "packaging"
     if re.search(config.PART_WORDS, title) and not re.search(config.GARMENT_WORDS, title):
         return "a part, not the garment"
     # "Trench Coat Wool Liner" names the coat only to say what the liner fits; "coat with liner" is the coat.
@@ -159,6 +161,27 @@ def excluded(search: Search, listing: Listing) -> str | None:
     return None
 
 
+def packaging_only(title: str) -> bool:
+    """A dust bag or a glasses case sold without what it came with."""
+    if re.search(config.DUST_BAG, title) and not re.search(config.BAG_WORDS, re.sub(config.DUST_BAG, " ", title)):
+        return True
+    case = re.search(config.EYEWEAR_CASE, title)
+    return bool(case) and not re.search(r"\b(?:with|includes?|including|plus|and|in)\b|\bw/|[&+]", title[:case.start()])
+
+
+def names_brand(listing: Listing, brand: str) -> bool:
+    """The brand is in the title or description, or in the title misspelled. eBay's search also returns other makers'
+    things (a Quince bag for "Loewe bag"), which can't be priced as the brand. Poshmark sellers put the brand in its
+    own field and often leave it out of the title, so this is for eBay only."""
+    from job.scoring.signals import brand_in, misspelled_brand
+    if not brand.strip() or not listing.site.startswith("ebay"):
+        return True
+    b = brand.lower().strip()
+    known = (*config.BRAND_MISSPELLINGS.get(b, ()), *config.BRAND_ALIASES.get(b, ()))
+    text = f"{listing.title} {listing.description}".lower()
+    return brand_in(text, brand) or misspelled_brand(listing.title, brand) or any(m in text for m in known)
+
+
 def _stemmed_other_item(search: Search, text: str) -> str | None:
     """The marketplaces' search stems words, so "belt" also finds belted dresses and shorts. A keyword that only
     turns up inside a longer word, and never on its own, means it's a different kind of item."""
@@ -178,6 +201,8 @@ def passes_prefilter(search: Search, listing: Listing) -> tuple[bool, str]:
     word = excluded(search, listing)
     if word:
         return False, f"excluded word '{word}'"
+    if not names_brand(listing, search.brand):
+        return False, "brand not named"
     ok, _ = size_matches(search, listing)
     if not ok:
         return False, "wrong size"

@@ -18,7 +18,7 @@ from pathlib import Path
 if __package__ in (None, ""):  # allow `python job/run.py`
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from job import config, http
+from job import config, fx, http
 from job.ai import check as ai
 from job.db import DB
 from job.fetchers import depop, ebay, poshmark
@@ -29,7 +29,7 @@ from job.scoring import filters
 from job.scoring import score as scoring
 
 log = logging.getLogger("snag")
-ALL_SITES = ("ebay", "poshmark", "depop")
+ALL_SITES = ("ebay", "ebay_uk", "poshmark", "depop")
 
 
 def load_dotenv() -> None:
@@ -65,11 +65,26 @@ class RunStats:
 
 
 def site_enabled(site: str) -> tuple[bool, str]:
-    if site == "ebay":
+    if site in ebay.MARKETS:
         return (ebay.configured(), "no EBAY_CLIENT_ID/SECRET yet")
     if site == "depop":
         return (depop.enabled(), "disabled: Depop blocks non-browser clients (set DEPOP_ENABLED=1 to retry)")
     return True, ""
+
+
+def wants_site(site: str, st: dict) -> bool:
+    """eBay UK is only for users who buy there (settings.uk_buying)."""
+    return site != "ebay_uk" or bool(st.get("uk_buying"))
+
+
+def fair_order(candidates: list) -> list:
+    """Best first, but users take turns, so one with many searches doesn't use up everyone's item comps and
+    photo checks."""
+    by_user: dict[str, list] = {}
+    for c in sorted(candidates, key=lambda c: c.score.deal_score, reverse=True):
+        by_user.setdefault(c.search.user_id, []).append(c)
+    turns = [(i, n, c) for n, cs in enumerate(by_user.values()) for i, c in enumerate(cs)]
+    return [c for _, _, c in sorted(turns, key=lambda t: t[:2])]
 
 
 def in_quiet_hours(st: dict, now: datetime | None = None) -> bool:
@@ -210,6 +225,11 @@ def run(args) -> int:
 
     cache: dict[tuple, object] = {}
     blocked: set[str] = set()
+
+    def ebay_up() -> bool:
+        """eBay US prices everything, UK listings included, so scanning either marketplace turns its comps on."""
+        return any(s in active_sites for s in ebay.MARKETS) and not blocked & set(ebay.MARKETS)
+
     candidates: list[Candidate] = []
     search_comps: dict[str, comps_mod.SearchComp] = {}
 
@@ -219,13 +239,15 @@ def run(args) -> int:
         posh_prices: list[float] | None = None
         peers: list[Listing] = []
         for site in active_sites:
-            if site in blocked:
+            if site in blocked or not wants_site(site, st):
                 continue
             key = (site, search.query.lower(), search.max_price)
             try:
                 if key not in cache:
                     if site == "ebay":
                         cache[key] = (ebay.fetch(sess, search), None)
+                    elif site == "ebay_uk":
+                        cache[key] = (ebay.fetch(sess, search, site, fx.gbp_usd(sess)), None)
                     elif site == "poshmark":
                         cache[key] = poshmark.fetch(sess, search)
                     else:
@@ -247,11 +269,11 @@ def run(args) -> int:
                 stats.sites[site]["failed"] += 1
                 stats.sites[site]["error"] = f"{type(e).__name__}: {e}"[:300]
 
-        comp = get_comp(db, sess, search, posh_prices, "ebay" in active_sites and "ebay" not in blocked, stats)
+        comp = get_comp(db, sess, search, posh_prices, ebay_up(), stats)
         search_comps[search.id] = comp
         # Without eBay, a search-wide median prices a $40 fleece like a $300 shell: price each listing against
         # the results that share its model word instead, when there are enough. (With eBay, item comps do this.)
-        use_siblings = bool(peers) and not ("ebay" in active_sites and "ebay" not in blocked and ebay.configured())
+        use_siblings = bool(peers) and not (ebay_up() and ebay.configured())
         # Siblings may lift a price only so far above the comp this search would otherwise use.
         search_median = None
         if use_siblings:
@@ -284,6 +306,8 @@ def run(args) -> int:
                     sc.comp_basis, sc.comp_n, sc.comp_word = "similar", sib[1], sib[2]
                     log.info("similar comp %r: %s from %d saying %r (search-wide %s)", l.title[:50], sc.comp_price, sib[1], sib[2], comp)
                 if search.is_clothing and comps_mod.off_category(l, comp.categories):
+                    if site == "ebay_uk":
+                        continue  # its UK category id can't find its own kind on eBay US
                     sc.signals.append(OTHER_CATEGORY_SIGNAL)  # must be priced against its own kind (item comps) or go
                 if prior:
                     sc.signals.append("price_drop")
@@ -313,7 +337,7 @@ def run(args) -> int:
     candidates = list(best.values())
 
     # ---------- listing-level comps: price the best few against eBay matches for their own titles ----------
-    if "ebay" in active_sites and "ebay" not in blocked and ebay.configured():
+    if ebay_up() and ebay.configured():
         candidates = refine_with_item_comps(sess, candidates, settings, db=db, search_comps=search_comps)
     else:  # no way to price an off-kind listing against its own kind this run
         candidates = [c for c in candidates if OTHER_CATEGORY_SIGNAL not in c.score.signals]
@@ -324,7 +348,7 @@ def run(args) -> int:
         budget = config.AI_DAILY_CAP - db.ai_calls_today()
         now = datetime.now(timezone.utc)
         allowance = scoring.ai_allowance(budget, 24 - now.hour)
-        top = sorted(candidates, key=lambda c: c.score.deal_score, reverse=True)
+        top = fair_order(candidates)
         top = [c for c in top if c.score.deal_score >= config.AI_MIN_PRESCORE and not c.score.ai][:allowance]
         for c in top:
             res = ai.check(c.listing, c.search.brand, c.score.comp_price, c.score.est_profit,
@@ -400,7 +424,7 @@ def run(args) -> int:
                     was = f"Price cut from ${float(c.prior['price']):,.0f}"
                     reason = f"{'Saved deal. ' if c.prior.get('action') == 'saved' else ''}{was}. {reason}".strip()
                 head, body = push.format_alert(c.listing.title, c.listing.price, c.score.est_profit,
-                                               c.listing.site, reason, c.listing.size)
+                                               c.listing.site, reason, c.listing.size, c.listing.orig_price)
                 if i == len(send_now) - 1 and extra > 0:
                     body += f"\n+{extra} more in Snag"
                 payload = {"title": head, "body": body, "url": f"/?listing={c.listing_id}",
@@ -475,7 +499,7 @@ def refine_with_item_comps(sess, candidates: list[Candidate], settings: dict[str
     search eBay for the listing's own title; with enough matches, re-score against that and drop deals that
     no longer clear the search's minimum profit. Those drops are remembered (with their price) so the same
     listings don't take this run's item-comp slots again next hour and the held-back ones get their turn."""
-    ranked = sorted(candidates, key=lambda c: c.score.deal_score, reverse=True)
+    ranked = fair_order(candidates)
     top = ranked[: config.ITEM_COMPS_PER_RUN]
     # New listings past the budget would be stored at the search-wide price (a $20 beanie at a $60 median).
     # Hold them back: they aren't stored, so next hour they're new again and get their own comp then.
@@ -484,7 +508,7 @@ def refine_with_item_comps(sess, candidates: list[Candidate], settings: dict[str
     if held:
         log.info("item comps: %d new listings held for a later run", len(held))
     for c in top:
-        q = comps_mod.item_query(c.listing.title, c.search.brand)
+        q = comps_mod.item_query(comps_mod.us_title(c.listing), c.search.brand)
         sc_ = (search_comps or {}).get(c.search.id) or comps_mod.SearchComp()
         # Same eBay category as the listing itself when it's on eBay; else the categories this search's comps are in.
         leaf = comps_mod.leaf_of(c.listing) if c.search.is_clothing else None
@@ -574,9 +598,9 @@ def recap_message(deals: list[dict], sold: list[dict], st: dict) -> tuple[str, s
         lines.append(f"You sold {len(sold)} flip{'s' if len(sold) != 1 else ''} for ~${profit:,.0f} profit.")
     if deals:
         best = deals[0]
-        site = {"ebay": "eBay", "poshmark": "Poshmark", "depop": "Depop"}.get(best["site"], best["site"])
+        site = push.SITE_NAMES.get(best["site"], best["site"])
         p = f" (~${float(best['est_profit']):,.0f} profit)" if best.get("est_profit") is not None else ""
-        lines.append(f"Best find: {best['title'][:60]} for ${float(best['price']):,.0f} on {site}{p}.")
+        lines.append(f"Best find: {best['title'][:60]} for {push.price_text(best['price'], best.get('orig_price'))} on {site}{p}.")
     head = f"Your week: {len(deals)} deal{'s' if len(deals) != 1 else ''} found"
     return head, "\n".join(lines)
 
@@ -584,11 +608,11 @@ def recap_message(deals: list[dict], sold: list[dict], st: dict) -> tuple[str, s
 def send_digest(db: DB, subs: list[dict], held: list[dict]) -> int:
     """One notification for deals held back while alerts were off (e.g. overnight)."""
     best = held[0]
-    site = {"ebay": "eBay", "poshmark": "Poshmark", "depop": "Depop"}.get(best["site"], best["site"])
+    site = push.SITE_NAMES.get(best["site"], best["site"])
     n = len(held)
     head = f"{n} deal{'s' if n != 1 else ''} while alerts were off"
     profit = f", ~${float(best['est_profit']):,.0f} profit" if best.get("est_profit") is not None else ""
-    body = f"Best: ${float(best['price']):,.0f} on {site}{profit}\n{best['title'][:80]}"
+    body = f"Best: {push.price_text(best['price'], best.get('orig_price'))} on {site}{profit}\n{best['title'][:80]}"
     payload = {"title": head, "body": body, "url": "/" if n > 1 else f"/?listing={best['id']}",
                "image": (best.get("image_urls") or [None])[0], "tag": "snag-digest"}
     sent = 0

@@ -67,6 +67,10 @@ class Listing:
     seller_sales_count: int | None = None
     listed_at: datetime | None = None
     accepts_offers: bool = False
+    # Listings priced in another currency (eBay UK): `price` and `shipping_cost` are in USD at `fx_rate`.
+    orig_price: float | None = None
+    orig_currency: str | None = None
+    fx_rate: float = 1.0
     raw: dict[str, Any] = field(default_factory=dict)
 
 

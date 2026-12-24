@@ -34,6 +34,17 @@ SHIPPING_DEFAULTS = {"accessories": 5, "tops": 8, "bottoms": 9, "outerwear": 12,
 POSHMARK_FLAT_SHIPPING = 8.27     # buyer-paid flat label (2025-26 rate)
 DEFAULT_FEE_PCT = 13.0
 
+# ---------- eBay UK (only for users with settings.uk_buying) ----------
+# Bought in pounds, resold in the US: prices are converted, comps and selling costs stay on eBay US.
+GBP_USD_FALLBACK = 1.27           # used when the daily rate can't be fetched (1.276 on 2026-12-23)
+GBP_USD_BOUNDS = (1.0, 1.8)       # a rate outside this is a bad answer, not a market move
+UK_SHIPPING_GBP = {"accessories": 4, "tops": 4, "bottoms": 5, "outerwear": 7, "shoes": 6, "other": 4}  # when not stated
+# ...and the search's own keywords in the words UK sellers use. A plain swap: on eBay UK "jumper" finds more than
+# "sweater" or the OR of both (2026-12-24: Brora cashmere 463 / 307 / 180).
+US_TO_UK_KEYWORDS = {"sweater": "jumper", "sweaters": "jumpers", "handbag": "bag"}
+# UK words in a title, in the words US sellers use: a US "jumper" is a pinafore dress.
+UK_TO_US_WORDS = {"jumper": "sweater", "jumpers": "sweaters", "trousers": "pants", "waistcoat": "vest", "bodywarmer": "vest"}
+
 # ---------- seller signals (points, total capped at 100) ----------
 SIGNAL_POINTS = {
     "misspelled_brand": 30,
@@ -110,7 +121,22 @@ NON_APPAREL_PATTERNS = (
     r"\b(?:dog|dogs|pet|puppy|cat)(?:'s)?\s+(?:chore\s+)?(?:jacket|coat|vest|hoodie|sweater|jumper|parka|harness|collar|bandana)\b",
     r"\bfor\s+(?:dogs|pets|puppies|cats)\b",
     r"\b(?:american girl|barbie|doll(?:'s)?)\b",
+    # beauty-counter freebies and storage bags that turn up in designer bag searches
+    r"\b(?:beauty|parfums?)\s+(?:\w+\s+){0,2}(?:pouch|bag|case|tote)\b",
+    r"\b(?:beaut[ée]|parfums?)(?!\w)",
+    r"\b(?:garment|wash|toiletry|toiletries|toilet|shaving|storage|shoe)\s+(?:\w+\s+)?bag\b",
+    r"\bmake[- ]?up\b",
+    r"\bkey\s*rings?\b",
+    r"^(?!.*(?:\bwith\b|\bw/|&|\+|\band\b).*\bcharms?\b).*\bbag\s+charms?\b",   # "bag with bag charm" is a bag
+    r"\bspare\b",
 )
+# The packaging sold on its own ("Miu Miu Dust Bag", "Dior Sunglasses Case"). Dropped unless the title also names the
+# item or says the packaging comes with it ("Shoulder Bag, Dust Bag", "Sunglasses with Case").
+DUST_BAG = r"\bdust(?:er)?\s*bags?\b"
+BAG_WORDS = (r"\b(?:bags?|handbags?|totes?|clutch|purse|satchel|hobo|crossbody|backpack|baguette|pochette|wallet|shoes|"
+             r"boots|heels|pumps|sandals|sneakers|trainers|flats|loafers|slingbacks?|mules|belt|scarf|sunglasses|jacket|coat|"
+             r"dress|messenger|bucket)\b")
+EYEWEAR_CASE = r"\b(?:sun|eye)\s*glass(?:es)?\s+(?:\w+\s+)?(?:case|box|pouch)\b"
 # A part sold on its own (a detachable hood, a zip-in liner) isn't the jacket the comps are for. Only when the
 # title names no whole garment: "jacket with hood" is a jacket.
 PART_WORDS = r"\b(?:hood|liner|lining|collar|replacement\s+\w+)\b"
@@ -126,6 +152,7 @@ KIDS_PATTERNS = (
     r"(?:xxs|xs|s|m|l|xl|small|medium|large|\d{1,2})\b",
     r"\b(?:size|sz)\s+\d{1,2}\s*(?:boys|girls|kids|youth)\b",
     r"\b\d{1,2}\s?y\b",            # "3Y", "10Y" (Y2K has no number in front)
+    r"\bage[sd]?\s+\d{1,2}\b",         # UK children's sizes: "Age 7-8"
     r"\bkids\b",                     # "kid" alone is left alone: kid leather
     r"\bjunior\b",                   # "Stone Island Junior" is the kids' line; "Juniors" (women's) doesn't match
 )
@@ -133,7 +160,13 @@ KIDS_PATTERNS = (
 # a look, not the label, unless a style number follows ("Carhartt Style #J130"); and words that put it before.
 LOOKALIKE_AFTER = ("style", "type", "look", "esque", "styled")
 # Other labels that carry the brand's name and sell for far less.
-BRAND_IMPOSTERS = {"gucci": ("paolo gucci",)}
+BRAND_IMPOSTERS = {
+    "gucci": ("paolo gucci",),
+    "celine": ("celine dion",),
+    "chloe": ("chloe & lex", "chloe and lex", "florence chloe", "chloe + isabel", "chloe & isabel", "chloe and isabel"),
+    "loro piana": ("loro picano",),
+    "mulberry": ("mulberry street", "mulberry silk"),
+}
 LOOKALIKE_BEFORE = ("like", "similar to", "compare to", "comparable to", "style of", "in the style of")
 # A listing's own size field ("3T", "10Y", "Boys M") or a Poshmark department of Kids/Baby.
 KIDS_SIZE_FIELD = r"^\s*(?:\d{1,2}\s*(?:t|y|yrs?|years?|mos?|months?)|nb|newborn|preemie)\b|\b(?:boys?|girls?|kids?|youth|toddler|infant|baby)\b"
@@ -157,6 +190,14 @@ BRAND_MISSPELLINGS = {
     "burberry": ["burberrys", "burbery", "burburry"],
 }
 
+# Shorter names sellers use for the brand. They count as naming it, but aren't added to the search.
+BRAND_ALIASES = {
+    "saint laurent": ("ysl",),
+    "pringle of scotland": ("pringle",),
+    "johnstons of elgin": ("johnstons", "johnston's", "johnston of elgin"),
+    "vivienne westwood": ("westwood",),
+}
+
 # Size synonyms: canonical -> spellings that appear in titles/size fields
 SIZE_SYNONYMS = {
     "XS": ["xs", "x-small", "xsmall", "extra small"],
@@ -170,7 +211,7 @@ SIZE_SYNONYMS = {
 
 # Listing-level comps (needs eBay): for the best few candidates each run, price the listing's own title on eBay
 # and use that instead of the search-wide median when there are enough matches.
-ITEM_COMPS_PER_RUN = 20         # ~1 eBay call each; 20 x 24 runs = 480/day, far under the 5,000 limit
+ITEM_COMPS_PER_RUN = 40         # ~1 eBay call each, shared between users in turn; 40 x 24 runs = 960 of the 5,000 a day
 # Where the buyer pays the shipping label, the seller's side costs nothing (Poshmark's flat rate, Depop's labels).
 BUYER_PAYS_SHIPPING = ("poshmark", "depop")
 SIBLING_MIN_RAISE = 8           # ...and to price it higher than the whole search

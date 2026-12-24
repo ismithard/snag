@@ -29,7 +29,7 @@ def test_ebay_query_includes_misspellings():
 def test_ebay_fetch_uses_api(monkeypatch, ebay_json):
     calls = {}
 
-    def fake(sess, params):
+    def fake(sess, params, site="ebay"):
         calls.update(params)
         return ebay_json
 

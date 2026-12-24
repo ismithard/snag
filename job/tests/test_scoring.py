@@ -611,7 +611,7 @@ def test_comp_prices_match_gender_and_condition(monkeypatch):
     from job.fetchers import ebay
     seen = {}
 
-    def fake_get(sess, params):
+    def fake_get(sess, params, site="ebay"):
         seen.update(params)
         return {"itemSummaries": [
             {"itemId": "1", "title": "Carhartt Women's Crawford Bomber", "price": {"value": "50"}},
@@ -759,7 +759,7 @@ def test_ebay_scopes_non_clothing_to_the_brand(monkeypatch):
     from job.fetchers import ebay
     calls = []
 
-    def fake_get(sess, params):
+    def fake_get(sess, params, site="ebay"):
         calls.append(params)
         if "ASPECT_REFINEMENTS" in params.get("fieldgroups", ""):
             return {"refinement": {"dominantCategoryId": "20349", "aspectDistributions": [
@@ -909,7 +909,7 @@ def test_comp_items_filter_by_category_brand_and_leaf(monkeypatch):
     from job.fetchers import ebay
     seen = {}
 
-    def fake_get(sess, params):
+    def fake_get(sess, params, site="ebay"):
         seen.clear(); seen.update(params)
         return {"itemSummaries": [
             {"itemId": "1", "title": "Gucci GG belt", "price": {"value": "120"}, "leafCategoryIds": ["2993"],

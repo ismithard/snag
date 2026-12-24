@@ -113,6 +113,7 @@ class DB:
     def update_price(self, listing_id: str, l: Listing, s: Score, old_price: float) -> None:
         now = datetime.now(timezone.utc).isoformat()
         self._write("PATCH", "listings", {"price": l.price, "shipping_cost": l.shipping_cost, "prev_price": old_price,
+                                          "orig_price": l.orig_price,
                                           "price_dropped_at": now},
                     params={"id": f"eq.{listing_id}"}, prefer="return=minimal")
         self._write("PATCH", "scores", {
@@ -130,7 +131,7 @@ class DB:
     def week_for(self, user_id: str) -> tuple[list[dict], list[dict]]:
         """(deals found in the last 7 days, flips sold in the last 7 days) for one user."""
         since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
-        deals = self._get("feed", {"select": "id,title,price,est_profit,site,signals", "user_id": f"eq.{user_id}",
+        deals = self._get("feed", {"select": "id,title,price,orig_price,est_profit,site,signals", "user_id": f"eq.{user_id}",
                                    "first_seen_at": f"gt.{since}", "order": "est_profit.desc.nullslast",
                                    "limit": "500"})
         sold = self._get("feed", {"select": "id,title,price,shipping_cost,paid,sold_price,category",
@@ -193,6 +194,7 @@ class DB:
             "url": l.url, "image_urls": l.image_urls[:12], "size": l.size, "seller_name": l.seller_name,
             "seller_rating": l.seller_rating, "seller_sales_count": l.seller_sales_count,
             "listed_at": l.listed_at.isoformat() if l.listed_at else None, "raw": l.raw,
+            "orig_price": l.orig_price, "orig_currency": l.orig_currency,
         }
         res = self._write("POST", "listings", row, params={"on_conflict": "site,site_listing_id,search_id"},
                           prefer="resolution=ignore-duplicates,return=representation")
@@ -219,7 +221,7 @@ class DB:
             return []
         since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
         return self._get("feed", {
-            "select": "id,title,price,est_profit,site,deal_score,image_urls",
+            "select": "id,title,price,orig_price,est_profit,site,deal_score,image_urls",
             "user_id": f"eq.{user_id}", "alerted_at": "is.null", "action": "is.null",
             "deal_score": f"gte.{threshold}", "first_seen_at": f"gt.{since}",
             "signals": "not.ov.{ai_suspect,ai_flaws,wide_range}", "order": "deal_score.desc", "limit": "50",

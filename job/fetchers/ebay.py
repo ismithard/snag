@@ -20,6 +20,10 @@ SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
 CLOTHING_CATEGORY = "11450"  # Clothing, Shoes & Accessories
 _token: tuple[str, float] | None = None
 
+# site -> (marketplace header, seller country, currency). eBay UK is its own marketplace: asking EBAY_US for GB
+# sellers only finds the few that ship abroad (78 against 3,315 for "Jaeger camel coat").
+MARKETS = {"ebay": ("EBAY_US", "US", "USD"), "ebay_uk": ("EBAY_GB", "GB", "GBP")}
+
 
 def configured() -> bool:
     return bool(os.getenv("EBAY_CLIENT_ID") and os.getenv("EBAY_CLIENT_SECRET"))
@@ -53,18 +57,19 @@ def _fold(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower())
 
 
-def _scope(sess: requests.Session, search: Search) -> dict:
+def _scope(sess: requests.Session, search: Search, site: str = "ebay") -> dict:
     """Where to look on eBay. Clothing searches stay in Clothing, Shoes & Accessories. Anything else (phone cases...)
     goes to the category eBay itself picks for the query, held to the Brand values that are this brand: across all of
     eBay, 'wildflower' also matches every floral case. Looked up once per run per search (one small request)."""
     if search.is_clothing:
         return {"category_ids": CLOTHING_CATEGORY}
-    key = search.query.lower()
+    _, country, currency = MARKETS[site]
+    key = f"{site}:{search.query.lower()}"
     if key not in _scopes:
         scope: dict = {}
         try:
             d = _api_get(sess, {"q": search.query, "limit": "1", "fieldgroups": "ASPECT_REFINEMENTS",
-                                "filter": "priceCurrency:USD,itemLocationCountry:US"})
+                                "filter": f"priceCurrency:{currency},itemLocationCountry:{country}"}, site)
             ref = d.get("refinement") or {}
             cat = ref.get("dominantCategoryId")
             if cat:
@@ -82,21 +87,25 @@ def _scope(sess: requests.Session, search: Search) -> dict:
     return _scopes[key]
 
 
-def build_query(search: Search, include_misspellings: bool = True) -> str:
+def build_query(search: Search, include_misspellings: bool = True, site: str = "ebay") -> str:
     brand = search.brand.strip()
     variants = [brand]
     if include_misspellings:
         variants += config.BRAND_MISSPELLINGS.get(brand.lower(), [])
     brand_part = f"({', '.join(variants)})" if len(variants) > 1 else brand
-    return " ".join(p for p in (brand_part, search.keywords.strip()) if p)
+    keywords = search.keywords.strip()
+    if site == "ebay_uk":
+        keywords = " ".join(config.US_TO_UK_KEYWORDS.get(w.lower(), w) for w in keywords.split())
+    return " ".join(p for p in (brand_part, keywords) if p)
 
 
-def _api_get(sess: requests.Session, params: dict) -> dict:
+def _api_get(sess: requests.Session, params: dict, site: str = "ebay") -> dict:
     headers = {
         "Authorization": f"Bearer {_get_token(sess)}",
-        "X-EBAY-C-MARKETPLACE-ID": "EBAY_US",
+        "X-EBAY-C-MARKETPLACE-ID": MARKETS[site][0],
         "Accept": "application/json",
     }
+    # one API, one key: both marketplaces share the "ebay" spacing and backoff
     return http.get(sess, "ebay", SEARCH_URL, params=params, headers=headers).json()
 
 
@@ -109,18 +118,20 @@ def _parse_dt(s: str | None) -> datetime | None:
         return None
 
 
-def parse_item(it: dict) -> Listing | None:
+def parse_item(it: dict, site: str = "ebay", rate: float = 1.0) -> Listing | None:
+    """`rate` turns the marketplace's own currency into USD (1 for eBay US)."""
+    currency = MARKETS[site][2]
     try:
         price = float(it["price"]["value"])
     except (KeyError, TypeError, ValueError):
         return None
-    if it.get("price", {}).get("currency", "USD") != "USD":
+    if it.get("price", {}).get("currency", "USD") != currency:
         return None
     shipping = None
     for opt in it.get("shippingOptions") or []:
-        cost = (opt.get("shippingCost") or {}).get("value")
-        if cost is not None:
-            shipping = float(cost)
+        cost = opt.get("shippingCost") or {}
+        if cost.get("value") is not None and cost.get("currency", currency) == currency:
+            shipping = round(float(cost["value"]) * rate, 2)
             break
     images = []
     if (it.get("image") or {}).get("imageUrl"):
@@ -130,11 +141,11 @@ def parse_item(it: dict) -> Listing | None:
     rating = seller.get("feedbackPercentage")
     raw = {k: it.get(k) for k in ("itemId", "condition", "buyingOptions", "itemLocation", "categories", "shortDescription")}
     return Listing(
-        site="ebay",
+        site=site,
         site_listing_id=it["itemId"],
         title=it.get("title", ""),
         description=it.get("shortDescription") or "",
-        price=price,
+        price=round(price * rate, 2),
         shipping_cost=shipping,
         url=it.get("itemWebUrl") or it.get("itemAffiliateWebUrl") or "",
         image_urls=images,
@@ -145,22 +156,27 @@ def parse_item(it: dict) -> Listing | None:
         seller_sales_count=seller.get("feedbackScore"),
         listed_at=_parse_dt(it.get("itemCreationDate")),
         accepts_offers="BEST_OFFER" in (it.get("buyingOptions") or []),
+        orig_price=price if currency != "USD" else None,
+        orig_currency=currency if currency != "USD" else None,
+        fx_rate=rate,
         raw=raw,
     )
 
 
-def fetch(sess: requests.Session, search: Search) -> list[Listing]:
-    """Newest listings for a saved search, already capped at max_price."""
+def fetch(sess: requests.Session, search: Search, site: str = "ebay", rate: float = 1.0) -> list[Listing]:
+    """Newest listings for a saved search, already capped at max_price (which is in USD, whatever the marketplace)."""
+    _, country, currency = MARKETS[site]
     params = {
-        "q": build_query(search),
+        "q": build_query(search, site=site),
         "sort": "newlyListed",
         "limit": str(config.RESULTS_PER_QUERY),
-        "filter": f"price:[..{search.max_price:.2f}],priceCurrency:USD,buyingOptions:{{FIXED_PRICE|BEST_OFFER}},itemLocationCountry:US",
+        "filter": f"price:[..{search.max_price / rate:.2f}],priceCurrency:{currency},"
+                  f"buyingOptions:{{FIXED_PRICE|BEST_OFFER}},itemLocationCountry:{country}",
     }
-    params.update(_scope(sess, search))
-    data = _api_get(sess, params)
-    out = [l for l in (parse_item(it) for it in data.get("itemSummaries") or []) if l]
-    log.info("ebay %r: %d listings", search.label, len(out))
+    params.update(_scope(sess, search, site))
+    data = _api_get(sess, params, site)
+    out = [l for l in (parse_item(it, site, rate) for it in data.get("itemSummaries") or []) if l]
+    log.info("%s %r: %d listings", site, search.label, len(out))
     return out
 
 
