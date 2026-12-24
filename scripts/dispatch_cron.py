@@ -6,6 +6,7 @@ can only start Actions in this one repository. Both triggers pass --min-gap 40, 
 in an hour skips. $0: pg_cron, pg_net and Vault are on Supabase's free plan.
 
     .venv/bin/python scripts/dispatch_cron.py install   # needs GH_DISPATCH_TOKEN in .env
+    .venv/bin/python scripts/dispatch_cron.py check     # can the token start runs? changes nothing
     .venv/bin/python scripts/dispatch_cron.py status    # the job, and GitHub's last few answers
     .venv/bin/python scripts/dispatch_cron.py remove
 """
@@ -38,13 +39,17 @@ def lit(s: str) -> str:
 
 
 def check_token(token: str) -> None:
-    """Fail early, before storing anything, if the token can't see the workflow."""
-    r = requests.get(
-        f"https://api.github.com/repos/{REPO}/actions/workflows/hourly.yml",
+    """Fail early, before storing anything, if the token can't start the workflow.
+
+    Reading isn't enough: any token can read a public repo. So ask for a run on a branch that doesn't
+    exist. GitHub answers 422 if the token may start runs, 403 or 404 if it may not; nothing runs."""
+    r = requests.post(
+        f"https://api.github.com/repos/{REPO}/actions/workflows/tests.yml/dispatches",
         headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+        json={"ref": "no-such-branch-token-check"},
         timeout=20,
     )
-    if r.status_code != 200:
+    if r.status_code != 422:
         sys.exit(f"GitHub refused the token ({r.status_code}). It needs access to {REPO} with Actions: Read and write.")
 
 
@@ -90,4 +95,4 @@ def remove(e: dict) -> None:
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
-    {"install": install, "status": status, "remove": remove}.get(cmd, lambda _: sys.exit(__doc__))(envfile.load())
+    {"install": install, "check": lambda e: (check_token(e.get("GH_DISPATCH_TOKEN", "").strip()), print("token OK")), "status": status, "remove": remove}.get(cmd, lambda _: sys.exit(__doc__))(envfile.load())

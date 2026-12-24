@@ -52,10 +52,8 @@ B. **Public repo: created 2026-12-23, one step left.** The code is at `ismithard
      and `sold-watch.yml` in `snag` (off for now so nothing scans twice), run `scripts/dispatch_cron.py install`,
      disable both in the archive (`gh workflow disable <file> -R ismithard/snag-deal-finder`), and check for 204s and
      a green :23 run in `snag`.
-   - **Also missing in `snag`: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.** They aren't in `.env`: the only copies are
-     the archive's Actions secrets and Vercel, and neither can be read back. Without them scans run but send no
-     alerts, so don't switch over until they're set. Ask Ieuan: copy them with a one-off encrypted job in the archive
-     repo, or make a new pair (then everyone has to turn notifications on again).
+   - Push keys: copied into `snag`'s Actions secrets 2026-12-24 (same pair, so nobody re-subscribes). Not in `.env`.
+     `scripts/dispatch_cron.py check` says whether the token step is done (it wasn't on 2026-12-24: 403).
    - **Until then** the archive does the :23 scans. After changing job code, copy it there:
      `scripts/sync_archive.sh`.
    - Everything pushed here is public, Actions logs included: first names only, no emails.

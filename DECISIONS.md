@@ -96,3 +96,5 @@
 - Packaging and beauty freebies are dropped by title: dust bags and glasses cases sold alone, wash/toiletry/make-up bags, bag charms, keyrings, anything "Beauté" or "Parfums".
 - Item comps went 20 -> 40 a run and, like photo checks, are shared by turns between users: 46 searches in one account would otherwise use up everyone's.
 - Eloise's 28 new brand searches: max price about half the used eBay US median (capped at $300-400 for bags), minimum profit $10-80. No Louis Vuitton, Chanel or Hermes. Loro Piana jackets, Johnstons sweaters and Loewe/Chloe/Gucci sunglasses were priced and left out to keep to 1-2 searches a brand.
+- Push keys moved to the public repo with a one-off job in the private one that encrypted them to a key only the Mac held (Ieuan approved 2026-12-24); job run, branch and key deleted after. Same pair, so existing notifications keep working.
+- The scheduler token check asks to start a run on a branch that doesn't exist (422 = allowed): any token can read a public repo, so the old read check would always pass.
