@@ -88,3 +88,5 @@ Navy ground, a kraft swing tag tilted 12°, white string through the hole, nothi
 - **Photo viewer**: tap a photo for full screen on pure black in both themes (photos read truest on black), count in
   Anybody at top left, double-tap zooms 2.5x at the tap point and pans; Escape/X closes back to the sheet.
 - **Size in rows**: shortened (Medium → M) and in ink semibold, so it reads before the search label.
+- **Site tabs** (Deals, UK buyers only): the same segmented control as Saved/Bought, above the chip row, counts in Anybody.
+  UK prices lead with pounds at full size, with "≈ $" in muted numerals under (row) or beside (sheet) them.

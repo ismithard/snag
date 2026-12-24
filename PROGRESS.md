@@ -86,6 +86,11 @@ Deadline: on the friend's iPhone by 2026-12-24. Last updated 2026-12-19 ~01:40 U
 - `make eval-pricing` reports estimate accuracy against the ledger, the sold watch and eval/golden.csv
 - Groq fallback restored (new key, Qwen 3.8; Llama 4 Scout retired)
 
+## Public repo, more brands, eBay UK (2026-12-24)
+- Public repo `ismithard/snag` created with a clean history. Scans still run from the private archive until the
+  scheduler token and push keys are sorted (HANDOFF.md B).
+- Eloise: 28 brand searches added (46 in all); eBay UK scanned for her, with UK eBay / US eBay / Poshmark tabs.
+
 ## Known issues
 - Heather's Wildflower case search now scans eBay (Type: Other) but can't clear its $10 minimum profit: genuine cases
   resell for ~$19 after the 0.85 cut, so a $15 buy loses money after fees and shipping. Her settings, not a bug.
