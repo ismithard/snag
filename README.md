@@ -112,7 +112,7 @@ fetcher exists but is off; each search has a "Check Depop by hand" button instea
 
 | Service | Free tier used | Our usage |
 |---|---|---|
-| GitHub Actions (private repo) | 2,000 min/month | ~1 min per hourly run ≈ 750–1,500 min |
+| GitHub Actions (public repo) | unlimited minutes | ~3–5 min per hourly run |
 | Supabase | 500 MB database, 50k users | a few MB; listings older than 21 days are pruned unless saved/bought |
 | Vercel Hobby | static hosting + functions | one tiny function |
 | Google Gemini | AI Studio free tier | capped at 50 calls/day in code |
