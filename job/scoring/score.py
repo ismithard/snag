@@ -89,9 +89,33 @@ def set_range(sc: Score, listing: Listing, low: float | None, high: float | None
         sc.signals.append("wide_range")
 
 
-def alertable(sc: Score) -> bool:
-    """Not vetoed by the photo check and still makes money at the low end of the comps."""
-    return not ({"ai_suspect", "ai_flaws", "wide_range"} & set(sc.signals))
+UNPROVEN = ("ai_unchecked", "ai_unsure")
+NO_ALERT_SIGNALS = ("ai_suspect", "ai_flaws", "wide_range", *UNPROVEN)
+
+
+def alertable(sc: Score, wanted: bool = False) -> bool:
+    """Not vetoed by the photo check and still makes money at the low end of the comps. A designer piece must also
+    have passed the photo check, unless the user already saved it (`wanted`)."""
+    blocks = set(NO_ALERT_SIGNALS) - (set(UNPROVEN) if wanted else set())
+    return not (blocks & set(sc.signals))
+
+
+def fake_prone(brand: str, category: str) -> bool:
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", brand or "").encode("ascii", "ignore").decode().lower()
+    return category in config.FAKE_PRONE_CATEGORIES and any(b in plain for b in config.FAKE_PRONE_BRANDS)
+
+
+def mark_unproven(sc: Score, brand: str, category: str) -> None:
+    """Flag a designer piece the photo check hasn't seen, or couldn't call genuine. It stays in the feed at its
+    normal score but doesn't alert."""
+    sc.signals = [s for s in sc.signals if s not in UNPROVEN]
+    if not fake_prone(brand, category):
+        return
+    if not sc.ai:
+        sc.signals.append("ai_unchecked")
+    elif float(sc.ai.get("authenticity_confidence") or 0) < config.AI_GENUINE_CONFIDENCE and "ai_suspect" not in sc.signals:
+        sc.signals.append("ai_unsure")
 
 
 def ai_score_from(result: dict) -> int:

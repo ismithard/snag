@@ -76,6 +76,14 @@ AI_PER_RUN_CEILING = 6            # never more than this in one run, however muc
 # The AI can veto a deal: these caps keep it out of alerts (default alert line is 70).
 AI_FAKE_CONFIDENCE = 0.4          # authenticity below this -> "may be fake", score capped
 AI_FAKE_CAP = 25
+# Often-copied labels. Their bags, belts, sunglasses, scarves and shoes only alert once the photo check has looked
+# and is at least this sure they're genuine. Coats and knitwear are copied far less, so they alert as before.
+FAKE_PRONE_BRANDS = ("prada", "miu miu", "gucci", "fendi", "dior", "celine", "chloe", "loewe", "bottega veneta",
+                     "saint laurent", "ysl", "burberry", "ferragamo", "mulberry", "vivienne westwood", "balenciaga",
+                     "givenchy", "versace", "louis vuitton", "chanel", "hermes", "goyard")
+FAKE_PRONE_CATEGORIES = ("accessories", "shoes")
+AI_GENUINE_CONFIDENCE = 0.6
+RECHECK_HOURS = 12                # stored deals still waiting for a photo check are picked up for this long
 AI_FLAW_CAP = 60                  # real damage, or 3+ red flags -> stays in the feed, no alert
 AI_FLAW_WORDS = ("damaged", "damage", "hole", "holes", "tear", "torn", "rip", "ripped", "broken",
                  "stain", "stains", "stained", "separat", "missing", "for parts", "pilling heavily",

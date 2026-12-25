@@ -10,7 +10,9 @@ from typing import Any
 
 import requests
 
+from job import config
 from job.models import Listing, Score, Search
+from job.scoring.score import NO_ALERT_SIGNALS
 
 log = logging.getLogger("snag.db")
 ROOT = Path(__file__).resolve().parent.parent
@@ -224,8 +226,31 @@ class DB:
             "select": "id,title,price,orig_price,est_profit,site,deal_score,image_urls",
             "user_id": f"eq.{user_id}", "alerted_at": "is.null", "action": "is.null",
             "deal_score": f"gte.{threshold}", "first_seen_at": f"gt.{since}",
-            "signals": "not.ov.{ai_suspect,ai_flaws,wide_range}", "order": "deal_score.desc", "limit": "50",
+            "signals": f"not.ov.{{{','.join(NO_ALERT_SIGNALS)}}}", "order": "deal_score.desc", "limit": "50",
         })
+
+    def unchecked_deals(self, user_id: str, threshold: int, limit: int) -> list[dict]:
+        """Recent deals good enough to alert on that only lack a photo check, best first."""
+        if not self.enabled or self.dry_run or limit <= 0:
+            return []
+        since = (datetime.now(timezone.utc) - timedelta(hours=config.RECHECK_HOURS)).isoformat()
+        vetoes = ",".join(s for s in NO_ALERT_SIGNALS if s != "ai_unchecked")
+        return self._get("feed", {
+            "select": "id,site,site_listing_id,search_id,title,description,price,url,image_urls,size,comp_price,est_profit,"
+                      "discount_pct,signal_score,signals,deal_score",
+            "user_id": f"eq.{user_id}", "action": "is.null", "alerted_at": "is.null",
+            "deal_score": f"gte.{threshold}", "first_seen_at": f"gt.{since}",
+            "and": f"(signals.cs.{{ai_unchecked}},signals.not.ov.{{{vetoes}}})",
+            "order": "deal_score.desc", "limit": str(limit),
+        })
+
+    def save_verdict(self, listing_id: str, s: Score) -> None:
+        self._write("PATCH", "scores", {"signals": s.signals, "ai_score": s.ai_score, "ai_reason": s.ai_reason,
+                                        "ai": s.ai, "deal_score": s.deal_score},
+                    params={"listing_id": f"eq.{listing_id}"}, prefer="return=minimal")
+
+    def delete_listing(self, listing_id: str) -> None:
+        self._write("DELETE", "listings", params={"id": f"eq.{listing_id}"}, prefer="return=minimal")
 
     # ---------- push ----------
     def push_subscriptions(self, user_id: str) -> list[dict]:

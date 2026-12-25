@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from job import config
+from job import config, run
 from job.models import Listing, Search
 from job.run import in_quiet_hours, reason_from_signals
 from job.scoring import comps, filters, score, signals
@@ -243,7 +243,7 @@ def test_digest_push(monkeypatch):
     held = [{"id": "a", "title": "Carhartt Detroit jacket", "price": "20", "est_profit": "31.5", "site": "poshmark", "image_urls": ["i"]},
             {"id": "b", "title": "Patagonia fleece", "price": "15", "est_profit": "12", "site": "ebay", "image_urls": []}]
     assert run.send_digest(FakeDB(), [{"id": 1}], held) == 1
-    assert sent[0]["title"] == "2 deals while alerts were off"
+    assert sent[0]["title"] == "2 deals held back for you"
     assert "$20 on Poshmark, ~$32 profit" in sent[0]["body"] and sent[0]["url"] == "/"
     assert marked == ["a", "b"]
 
@@ -1119,3 +1119,82 @@ def test_off_kind_listing_priced_on_its_own_kind_can_stay(monkeypatch):
     assert calls[0]["category"] == "15662"                   # priced among ties
     assert len(out) == 1 and out[0].score.comp_basis == "listing"
     assert "other_category" not in out[0].score.signals      # cleared once it has its own price
+
+
+# ---------- designer pieces need a photo check before they alert ----------
+def _designer(conf=None, score_=80, brand="Prada", category="accessories", user="u1", sid="s1"):
+    s = Search(id=sid, user_id=user, label="x", brand=brand, keywords="bag", category=category)
+    sc = Score(comp_price=400, est_resale=400, est_profit=200, discount_pct=70, signal_score=20, signals=[],
+               deal_score=score_)
+    if conf is not None:
+        score.apply_ai(sc, {"authenticity_confidence": conf, "red_flags": [], "condition": "Good"})
+    score.mark_unproven(sc, brand, category)
+    return run.Candidate(s, Listing("ebay_uk", sid + str(score_), "Prada bag", 27.0, "http://x"), sc)
+
+
+@pytest.mark.parametrize("conf,signal,alerts", [
+    (None, "ai_unchecked", False), (0.1, "ai_suspect", False), (0.4, "ai_unsure", False),
+    (0.59, "ai_unsure", False), (0.6, None, True), (0.85, None, True),
+])
+def test_designer_accessories_alert_only_after_passing_the_photo_check(conf, signal, alerts):
+    sc = _designer(conf).score
+    assert sc.signals == ([signal] if signal else [])
+    assert score.alertable(sc) is alerts
+
+
+@pytest.mark.parametrize("brand,category,prone", [
+    ("Chloé", "accessories", True), ("Salvatore Ferragamo", "accessories", True), ("Prada", "shoes", True),
+    ("Burberry", "accessories", True), ("Burberry", "outerwear", False), ("Ralph Lauren", "accessories", False),
+    ("Johnstons of Elgin", "accessories", False),
+])
+def test_fake_prone(brand, category, prone):
+    assert score.fake_prone(brand, category) is prone
+    assert score.alertable(_designer(brand=brand, category=category).score) is not prone
+
+
+def test_saved_designer_deal_still_alerts_on_a_price_cut_unless_it_looks_fake():
+    assert score.alertable(_designer().score, wanted=True)
+    assert not score.alertable(_designer(0.1).score, wanted=True)
+
+
+def test_marking_twice_does_not_pile_up_and_a_pass_clears_it():
+    sc = _designer().score
+    score.mark_unproven(sc, "Prada", "accessories")
+    assert sc.signals == ["ai_unchecked"]
+    score.apply_ai(sc, {"authenticity_confidence": 0.9, "red_flags": [], "condition": "Good"})
+    score.mark_unproven(sc, "Prada", "accessories")
+    assert sc.signals == []
+
+
+def test_photo_checks_go_first_to_deals_that_would_alert():
+    wide, good, weak = _designer(score_=90), _designer(score_=75), _designer(score_=50)
+    for c in (wide, good, weak):
+        c.score.signals = []      # as they are before the check
+    wide.score.signals = ["wide_range"]
+    assert run.check_order([wide, weak, good], {"u1": {"alert_threshold": 70}}) == [good, wide, weak]
+
+
+def test_waiting_deals_get_leftover_photo_checks(monkeypatch):
+    row = {"id": "L1", "site": "ebay", "site_listing_id": "9", "search_id": "s1", "title": "Prada bag", "description": "",
+           "price": "100", "url": "u", "image_urls": [], "size": None, "comp_price": "400", "est_profit": "200",
+           "discount_pct": "70", "signal_score": 20, "signals": ["ai_unchecked"], "deal_score": 85}
+    calls = {"saved": [], "deleted": [], "rejected": []}
+
+    class FakeDB:
+        def unchecked_deals(self, user_id, threshold, limit): return [dict(row), dict(row, id="L2")][:limit]
+        def add_ai_call(self): pass
+        def save_verdict(self, lid, sc): calls["saved"].append((lid, sc.signals))
+        def save_rejected(self, *a): calls["rejected"].append(a)
+        def delete_listing(self, lid): calls["deleted"].append(lid)
+
+    verdict = {"authenticity_confidence": 0.9, "red_flags": [], "condition": "Good", "matches_search": True}
+    monkeypatch.setattr(run.ai, "check", lambda *a, **k: dict(verdict))
+    s = _designer().search
+    stats = run.RunStats()
+    run.recheck_stored(FakeDB(), stats, [s], {"u1": {}}, 0)
+    assert stats.ai_calls == 0
+    run.recheck_stored(FakeDB(), stats, [s], {"u1": {}}, 1)
+    assert stats.ai_calls == 1 and calls["saved"] == [("L1", [])]
+    verdict["matches_search"] = False
+    run.recheck_stored(FakeDB(), stats, [s], {"u1": {}}, 1)
+    assert calls["deleted"] == ["L1"] and len(calls["rejected"]) == 1 and len(calls["saved"]) == 1

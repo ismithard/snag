@@ -58,6 +58,8 @@ const SIGNAL_TEXT: Record<string, string> = {
   size_unverified: "Size isn't stated, check before buying",
   ai_suspect: "The photo check thinks this may not be genuine",
   ai_flaws: "The photo check spotted damage or wear",
+  ai_unchecked: "The photo check hasn't looked at this yet. Designer pieces are often copied, so check it's genuine. It won't alert you",
+  ai_unsure: "The photo check couldn't tell if this is genuine, so it won't alert you",
   wide_range: "Prices for this vary a lot. At the low end it wouldn't make money, so it won't alert you",
 };
 
@@ -70,6 +72,7 @@ const SIGNAL_SHORT: Record<string, string> = {
   stale_listing: "listed 30+ days",
   size_unverified: "size not stated",
   ai_flaws: "flaws spotted",
+  ai_unchecked: "photo not checked",
 };
 
 export const signalText = (s: string) => SIGNAL_TEXT[s] ?? s;

@@ -87,6 +87,56 @@ def fair_order(candidates: list) -> list:
     return [c for _, _, c in sorted(turns, key=lambda t: t[:2])]
 
 
+def check_order(candidates: list, settings: dict) -> list:
+    """Who gets this run's photo checks: deals that would alert come first, because a designer piece can't alert
+    without one. Users take turns within each group."""
+    def could_alert(c) -> bool:
+        line = int((settings.get(c.search.user_id) or {}).get("alert_threshold") or 70)
+        return c.score.deal_score >= line and scoring.alertable(c.score)
+
+    todo = [c for c in candidates if c.score.deal_score >= config.AI_MIN_PRESCORE and not c.score.ai]
+    return fair_order([c for c in todo if could_alert(c)]) + fair_order([c for c in todo if not could_alert(c)])
+
+
+def photo_check(db: DB, stats: RunStats, c: Candidate) -> dict | None:
+    res = ai.check(c.listing, c.search.brand, c.score.comp_price, c.score.est_profit,
+                   query=c.search.query, item=ai_item_phrase(c.search), not_item=ai_not_item_phrase(c.search))
+    db.add_ai_call()
+    stats.ai_calls += 1
+    return res
+
+
+def recheck_stored(db: DB, stats: RunStats, searches: list[Search], settings: dict, allowance: int) -> None:
+    """Spend checks left over from the new deals on stored ones still waiting for theirs. One that passes goes out
+    with the next digest (see DB.held_alerts)."""
+    if allowance <= 0:
+        return
+    by_id = {s.id: s for s in searches}
+    num = lambda v: float(v) if v is not None else None  # noqa: E731
+    waiting = []
+    for user_id, st in settings.items():
+        for r in db.unchecked_deals(user_id, int(st.get("alert_threshold") or 70), allowance):
+            search = by_id.get(r["search_id"])
+            if not search:
+                continue  # paused since
+            l = Listing(r["site"], r["site_listing_id"], r["title"], float(r["price"]), r["url"],
+                        description=r.get("description") or "", image_urls=r.get("image_urls") or [], size=r.get("size"))
+            sc = Score(num(r["comp_price"]), num(r["comp_price"]), num(r["est_profit"]), num(r["discount_pct"]),
+                       r["signal_score"] or 0, list(r["signals"] or []), r["deal_score"])
+            waiting.append(Candidate(search, l, sc, listing_id=r["id"]))
+    for c in fair_order(waiting)[:allowance]:
+        res = photo_check(db, stats, c)
+        if not res:
+            continue
+        if ai_drops(c.search, res):
+            db.save_rejected(c.search.user_id, c.listing.site, c.listing.site_listing_id, "not the searched item")
+            db.delete_listing(c.listing_id)
+            continue
+        scoring.apply_ai(c.score, res)
+        scoring.mark_unproven(c.score, c.search.brand, c.search.category)
+        db.save_verdict(c.listing_id, c.score)
+
+
 def in_quiet_hours(st: dict, now: datetime | None = None) -> bool:
     q = st.get("quiet_hours") or {}
     if not q.get("start") or not q.get("end"):
@@ -348,13 +398,8 @@ def run(args) -> int:
         budget = config.AI_DAILY_CAP - db.ai_calls_today()
         now = datetime.now(timezone.utc)
         allowance = scoring.ai_allowance(budget, 24 - now.hour)
-        top = fair_order(candidates)
-        top = [c for c in top if c.score.deal_score >= config.AI_MIN_PRESCORE and not c.score.ai][:allowance]
-        for c in top:
-            res = ai.check(c.listing, c.search.brand, c.score.comp_price, c.score.est_profit,
-                           query=c.search.query, item=ai_item_phrase(c.search), not_item=ai_not_item_phrase(c.search))
-            db.add_ai_call()
-            stats.ai_calls += 1
+        for c in check_order(candidates, settings)[:allowance]:
+            res = photo_check(db, stats, c)
             if res:
                 scoring.apply_ai(c.score, res)
         wrong = [c for c in candidates if c.score.ai and ai_drops(c.search, c.score.ai)]
@@ -367,6 +412,12 @@ def run(args) -> int:
                 log.warning("couldn't remember reject %r: %s", c.listing.title[:50], e)
         candidates = [c for c in candidates if c not in wrong]
         stats.candidates = len(candidates)
+        try:
+            recheck_stored(db, stats, searches, settings, allowance - stats.ai_calls)
+        except Exception as e:  # noqa: BLE001 - they stay in the feed, unalerted
+            log.warning("couldn't photo-check waiting deals: %s", e)
+    for c in candidates:
+        scoring.mark_unproven(c.score, c.search.brand, c.search.category)
 
     # ---------- write ----------
     new_deals: list[Candidate] = []
@@ -396,8 +447,9 @@ def run(args) -> int:
         by_user: dict[str, list[Candidate]] = {u: [] for u in settings}
         for c in candidates:
             st = settings.get(c.search.user_id, {})
-            vetoed = not scoring.alertable(c.score)  # a likely fake, damage, or a loss at the low end of the comps
             saved_drop = bool(c.prior and c.prior.get("action") == "saved")  # they wanted it: tell them it's cheaper
+            # a likely fake, damage, a loss at the low end of the comps, or a designer piece no photo check has passed
+            vetoed = not scoring.alertable(c.score, wanted=saved_drop)
             if c.listing_id and not vetoed and (saved_drop or c.score.deal_score >= int(st.get("alert_threshold") or 70)):
                 by_user.setdefault(c.search.user_id, []).append(c)
         for user_id, cs in by_user.items():
@@ -583,7 +635,7 @@ def recap_due(st: dict, now: datetime | None = None) -> bool:
 
 
 def recap_message(deals: list[dict], sold: list[dict], st: dict) -> tuple[str, str] | None:
-    deals = [d for d in deals if not {"ai_suspect", "ai_flaws"} & set(d.get("signals") or [])]
+    deals = [d for d in deals if not {"ai_suspect", "ai_flaws", *scoring.UNPROVEN} & set(d.get("signals") or [])]
     if not deals and not sold:
         return None
     fee = float(st.get("fee_pct") or config.DEFAULT_FEE_PCT) / 100
@@ -606,11 +658,11 @@ def recap_message(deals: list[dict], sold: list[dict], st: dict) -> tuple[str, s
 
 
 def send_digest(db: DB, subs: list[dict], held: list[dict]) -> int:
-    """One notification for deals held back while alerts were off (e.g. overnight)."""
+    """One notification for deals held back: overnight, or until the photo check had passed them."""
     best = held[0]
     site = push.SITE_NAMES.get(best["site"], best["site"])
     n = len(held)
-    head = f"{n} deal{'s' if n != 1 else ''} while alerts were off"
+    head = f"{n} deal{'s' if n != 1 else ''} held back for you"
     profit = f", ~${float(best['est_profit']):,.0f} profit" if best.get("est_profit") is not None else ""
     body = f"Best: {push.price_text(best['price'], best.get('orig_price'))} on {site}{profit}\n{best['title'][:80]}"
     payload = {"title": head, "body": body, "url": "/" if n > 1 else f"/?listing={best['id']}",

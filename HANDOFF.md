@@ -102,3 +102,6 @@ visual pass on the web app (deployed, screenshots retaken).
 - Every scoring or filter change needs a unit test. Fake-deal alerts are the costliest bug: kids' sizes, parts
   sold alone, look-alikes and over-priced comps have each slipped through once.
 - eBay's Department aspect filter does nothing at the top clothing category (11450); gender is matched by title.
+
+Designer alerts (2026-12-25): bags, belts, sunglasses, scarves and shoes from copied labels wait for a photo check at 0.6+
+(`mark_unproven` in `job/scoring/score.py`; `check_order` and `recheck_stored` in `job/run.py`). The limit is 50 checks a day.
