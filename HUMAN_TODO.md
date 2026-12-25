@@ -9,15 +9,7 @@ Keys go in **`~/Desktop/deal-finder/.env`** (open it with `open -e ~/Desktop/dea
 
 ## Still open
 
-### F. Let the hourly timer start scans in the new public repo (about 1 minute)
-The code moved to the public repo **snag**. The timer's token can still only start the old one.
-1. Open https://github.com/settings/personal-access-tokens (signed in as ismithard) and click **snag scheduler**.
-2. Click **Edit**. Under **Repository access**, open **Select repositories** and add **snag**. Keep
-   **snag-deal-finder** ticked for now.
-3. Click **Update** at the bottom. Don't regenerate the token: the value in `.env` stays the same.
-4. Tell Claude "token updated". Claude points the timer at the new repo and turns off scans in the old one.
-
-Until then the old private repo keeps scanning every hour, so nothing stops.
+### F. ~~Let the hourly timer start scans in the new public repo~~ DONE 2026-12-24
 
 ### B. ~~eBay developer keys~~ DONE 2026-12-18 (exemption on, keys in .env and GitHub)
 (The eBay developer account is under Ieuan's school address: sign in with that.) When eBay approves the Production keyset at https://developer.ebay.com/my/keys, copy **App ID (Client ID)** and

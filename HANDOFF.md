@@ -46,16 +46,11 @@ A. **Eloise's brands and the eBay UK tab: done 2026-12-24.** 46 searches (18 + 2
    - Run time and eBay calls: about 4,400 of 5,000 a day by estimate. Check before adding more searches.
    - To turn UK buying on for someone else: `update settings set uk_buying = true where user_id = ...`.
 
-B. **Public repo: created 2026-12-23, one step left.** The code is at `ismithard/snag` (public, fresh history).
+B. **Public repo: DONE 2026-12-24.** The code and the hourly scans are at `ismithard/snag` (public, fresh history).
    The old private repo `ismithard/snag-deal-finder` is git remote `archive`. Never push its history to `origin`.
-   - **Left:** Ieuan adds `snag` to the scheduler token (HUMAN_TODO.md F). Then: enable `hourly.yml`
-     and `sold-watch.yml` in `snag` (off for now so nothing scans twice), run `scripts/dispatch_cron.py install`,
-     disable both in the archive (`gh workflow disable <file> -R ismithard/snag-deal-finder`), and check for 204s and
-     a green :23 run in `snag`.
-   - Push keys: copied into `snag`'s Actions secrets 2026-12-24 (same pair, so nobody re-subscribes). Not in `.env`.
-     `scripts/dispatch_cron.py check` says whether the token step is done (it wasn't on 2026-12-24: 403).
-   - **Until then** the archive does the :23 scans. After changing job code, copy it there:
-     `scripts/sync_archive.sh`.
+   - Switched after the 20:23 UTC scan. Every :23 scan since was green (checked to 2026-12-25 11:23), and alerts go out.
+   - Scans and the sold watch are disabled in the archive; `scripts/sync_archive.sh` is only needed to go back to it.
+   - Push keys live only in Actions secrets and Vercel, not in `.env`. The sold watch hasn't run in `snag` yet.
    - Everything pushed here is public, Actions logs included: first names only, no emails.
    - GitHub turns off scheduled workflows in public repos after 60 days with no commits. The pg_cron dispatcher
      doesn't depend on that schedule.

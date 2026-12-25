@@ -87,8 +87,7 @@ Deadline: on the friend's iPhone by 2026-12-24. Last updated 2026-12-19 ~01:40 U
 - Groq fallback restored (new key, Qwen 3.8; Llama 4 Scout retired)
 
 ## Public repo, more brands, eBay UK (2026-12-24)
-- Public repo `ismithard/snag` created with a clean history. Scans still run from the private archive until the
-  scheduler token can start it (HANDOFF.md B). Push keys are in place.
+- Public repo `ismithard/snag` (clean history) runs the hourly scans since 2026-12-24 21:23 UTC; the private one is an archive.
 - Eloise: 28 brand searches added (46 in all); eBay UK scanned for her, with UK eBay / US eBay / Poshmark tabs.
 
 ## Known issues
